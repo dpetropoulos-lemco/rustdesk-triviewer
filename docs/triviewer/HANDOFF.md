@@ -3,8 +3,8 @@
 ## Status
 - **Phase 0 (scoping) – done.** The spec is agreed (`SPEC.md`). Code references below were verified against tag `1.5.5`.
 - **Phase 1 (pipeline) – done.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run (id 48378010228) was green in 54 min on a cold vcpkg cache. Artifacts: `triviewer-portable-windows-x86_64` (24 MB, self-extracting exe) and `triviewer-unsigned-windows-x86_64` (33 MB build dir). Later runs should be faster now that the vcpkg binary cache is saved.
-- **Phase 2 (Rust core) – code pushed (commit 04befbb), CI result: PENDING.** See "Phase 2 notes" below.
-- **Next: Phase 3** once the Phase 2 CI run is green.
+- **Phase 2 (Rust core) – done.** Commit 04befbb, CI run 48405877089 green in 28 min (vcpkg cache hit). See "Phase 2 notes" below. Not yet tested on Windows: the UI is still upstream's, so slots can only be set once Phase 4 adds the Network cards (or by hand in `%APPDATA%\TriViewer\config\TriViewer_local.toml`, section `[options]`).
+- **Next: Phase 3** (main window). The fork's `master` is protected by an active ruleset (no updates/deletions/force pushes).
 
 ## Starting a new session
 Owner prerequisites (one-time):
@@ -88,7 +88,7 @@ Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~
 - Probe mapping: TCP connect fails → `unreachable`; `secure_tcp_required` error containing "Signature mismatch" / "invalid public key" / signed-params errors → `key_mismatch` (an empty or malformed key is also `key_mismatch`); a server that never sends a KeyExchange, or a timeout (10 s overall) → `unreachable`. Under WebSocket there is no exchange, so `ready` only means reachable (Flutter can show "(ws)" when `use-ws` is on).
 - FFI: `main_triviewer_probe(slot: String) -> String` (non-Sync, so FRB runs it on a worker thread). Dart: `bind.mainTriviewerProbe(slot: 'srv1')` once the bridge is regenerated (CI does it).
 - `peer_online::query_online_states` groups IDs by `online_target`, strips the suffix, asks each server at port−1 in parallel, and maps answers back to the full IDs. IDs of an unconfigured slot report offline. IDs without a suffix still use the default server.
-- Verification: `src/triviewer.rs` and the `peer_online` module were type-checked locally in a scratch crate against the real hbb_common with stubs (see Local checks). The `initialize`/`start` edits, `triviewer_apply` and the FFI line were checked only by CI.
+- Verification: `src/triviewer.rs` and the `peer_online` module were type-checked locally in a scratch crate against the real hbb_common with stubs (see Local checks). Everything else compiled in CI run 48405877089.
 
 ## Local checks (sandbox findings, Phase 1)
 - **hbb_common**: `cargo +1.75 check` works when the crate is copied out of the workspace with the root `Cargo.lock` (≈1 min): `cp -r libs/hbb_common $SCRATCH/ && cp Cargo.lock $SCRATCH/hbb_common/ && cd $SCRATCH/hbb_common && cargo +1.75 check`. Inside the workspace `cargo check -p hbb_common` fails because resolving the workspace fetches rust-webm's `libwebm` submodule from `chromium.googlesource.com`, which the sandbox proxy blocks (403). Rewriting that URL to a mirror was refused by the session's permission policy, so don't retry it.
@@ -100,3 +100,4 @@ Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~
 ## Log
 - 2026-12-09 – Scoping session. Spec agreed. Code references verified on 1.5.5. Mockup made: main window with 4 tabs; Settings › Network with 2 server cards + Public row. Its layout is reproduced in SPEC.md §3–4.
 - 2026-12-09 – Phase 1. Branch `triviewer` created from `master` (1.5.5 + docs; submodule `hbb_common` at 4aa4ed2). Added `triviewer-windows.yml`: inline bridge job (Flutter 3.22.3 only; skips upstream's 3.44 bridge), TopMostWindow x64 via the upstream reusable workflow, Windows x64 build with vcpkg binary cache always on, uploads `triviewer-unsigned-windows-x86_64` (build dir) and `triviewer-portable-windows-x86_64` (self-extracting exe). No signing/MSI/SBOM/release. Upstream workflows untouched; push-triggered ones only fire on `master`, but the owner should still disable the scheduled ones (`flutter-nightly.yml`, `update-webpki-roots.yml`) in the Actions tab. Local check findings above. CI run 48378010228: all 3 jobs green, 54 min.
+- 2026-12-09 – Phase 2. Viewer mode, TriViewer identity, slot aliases, probe FFI and per-server online query (details in "Phase 2 notes"). CI green (28 min). Owner added an active ruleset on the default branch (`master`); CLAUDE.md now forbids pushing `master` or tags, and the session clone had a pre-push hook for that.
