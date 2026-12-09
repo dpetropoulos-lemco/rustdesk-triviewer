@@ -2,7 +2,8 @@
 
 ## Status
 - **Phase 0 (scoping) – done.** The spec is agreed (`SPEC.md`). Code references below were verified against tag `1.5.5`.
-- **Next: Phase 1.** Nothing has been committed to the fork yet except these files (if the owner added them).
+- **Phase 1 (pipeline) – pushed, CI result pending.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run must be checked: Actions → "TriViewer Windows x64". If it failed, fix that before Phase 2.
+- **Next: Phase 2** (once the first CI run is green).
 
 ## Starting a new session
 Owner prerequisites (one-time):
@@ -76,5 +77,12 @@ Each phase is one session. Before ending a phase, update **Status** and **Log**.
 ## Budget
 Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~150–250k output tokens. Use a lighter model for Phase 4's mechanical parts (languages, theme, tab trimming).
 
+## Local checks (sandbox findings, Phase 1)
+- **hbb_common**: `cargo +1.75 check` works when the crate is copied out of the workspace with the root `Cargo.lock` (≈1 min): `cp -r libs/hbb_common $SCRATCH/ && cp Cargo.lock $SCRATCH/hbb_common/ && cd $SCRATCH/hbb_common && cargo +1.75 check`. Inside the workspace `cargo check -p hbb_common` fails because resolving the workspace fetches rust-webm's `libwebm` submodule from `chromium.googlesource.com`, which the sandbox proxy blocks (403). Rewriting that URL to a mirror was refused by the session's permission policy, so don't retry it.
+- **Main crate (`src/`)**: no local `cargo check` (same blocked host; also needs vcpkg libs). Rust changes in `src/` are verified only by CI, so batch them.
+- **Flutter**: works. `git clone --depth 1 -b 3.24.5 https://github.com/flutter/flutter.git ~/flutter-sdk`, then in `flutter/`: `flutter pub get --enforce-lockfile && flutter analyze --no-fatal-infos --no-fatal-warnings` (≈35 s). Baseline on unmodified 1.5.5: 36 errors, all from the missing `generated_bridge.dart` (CI generates it). Compare error counts against that baseline, or drop the CI `bridge-artifact` into the tree to get a clean analyze. `pub get` touches `pubspec.lock`; revert it before committing.
+- `gh` in the sandbox had no valid token, and the GitHub MCP tools have no Actions endpoints. To read CI results, use the public API (`curl https://api.github.com/repos/<owner>/<repo>/actions/runs?branch=triviewer`) or ask the owner.
+
 ## Log
 - 2026-12-09 – Scoping session. Spec agreed. Code references verified on 1.5.5. Mockup made: main window with 4 tabs; Settings › Network with 2 server cards + Public row. Its layout is reproduced in SPEC.md §3–4.
+- 2026-12-09 – Phase 1. Branch `triviewer` created from `master` (1.5.5 + docs; submodule `hbb_common` at 4aa4ed2). Added `triviewer-windows.yml`: inline bridge job (Flutter 3.22.3 only; skips upstream's 3.44 bridge), TopMostWindow x64 via the upstream reusable workflow, Windows x64 build with vcpkg binary cache always on, uploads `triviewer-unsigned-windows-x86_64` (build dir) and `triviewer-portable-windows-x86_64` (self-extracting exe). No signing/MSI/SBOM/release. Upstream workflows untouched; push-triggered ones only fire on `master`, but the owner should still disable the scheduled ones (`flutter-nightly.yml`, `update-webpki-roots.yml`) in the Actions tab. Local check findings above.
