@@ -2670,6 +2670,12 @@ pub fn main_get_buildin_option(key: String) -> SyncReturn<String> {
     SyncReturn(get_builtin_option(&key))
 }
 
+/// TriViewer: readiness of an ID-server slot (`srv1`, `srv2` or `public`).
+/// Returns `ready`, `unreachable`, `key_mismatch` or `not_configured`.
+pub fn main_triviewer_probe(slot: String) -> String {
+    crate::triviewer::probe_blocking(&slot)
+}
+
 pub fn main_check_hwcodec() {
     check_hwcodec()
 }

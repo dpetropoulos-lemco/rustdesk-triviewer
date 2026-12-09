@@ -467,6 +467,13 @@ impl Client {
         }
 
         let other_server = interface.get_lch().read().unwrap().other_server.clone();
+        if let Some((_, b, _)) = other_server.as_ref() {
+            if b.is_empty() {
+                let lch_id = interface.get_lch().read().unwrap().id.clone();
+                let slot = crate::triviewer::slot_of_id(&lch_id).unwrap_or_default();
+                bail!("{}", crate::triviewer::not_configured_msg(slot));
+            }
+        }
         let (peer, other_server, key, token) = if let Some((a, b, c)) = other_server.as_ref() {
             (a.as_ref(), b.as_ref(), c.as_ref(), "")
         } else {
@@ -2944,7 +2951,15 @@ impl LoginConfigHandler {
             if real_id != raw_id {
                 force_relay = true;
             }
-            self.other_server = Some((real_id.clone(), server.to_owned(), key));
+            // TriViewer: `srv1`/`srv2` resolve to the slot's current host and key, so a changed
+            // key applies to old peers too. The ID stays keyed by the alias. An unconfigured
+            // slot keeps an empty host, and `Client::start` refuses it with a clear message.
+            let (server_addr, key) = if crate::triviewer::is_slot_alias(server) {
+                crate::triviewer::resolve(server).unwrap_or_default()
+            } else {
+                (server.to_owned(), key)
+            };
+            self.other_server = Some((real_id.clone(), server_addr, key));
             id = format!("{real_id}@{server}");
         } else {
             let real_id = crate::ui_interface::handle_relay_id(&id);
@@ -2993,7 +3008,9 @@ impl LoginConfigHandler {
         self.force_relay = self.policy_relay || use_ws();
         if let Some((real_id, server, key)) = &self.other_server {
             let other_server_key = self.get_option("other-server-key");
-            if !other_server_key.is_empty() && key.is_empty() {
+            let is_slot = crate::triviewer::slot_of_id(&self.id)
+                .map_or(false, crate::triviewer::is_slot_alias);
+            if !is_slot && !other_server_key.is_empty() && key.is_empty() {
                 self.other_server = Some((real_id.to_owned(), server.to_owned(), other_server_key));
             }
         }
@@ -3704,7 +3721,9 @@ impl LoginConfigHandler {
             }
         }
         if let Some((_, b, c)) = self.other_server.as_ref() {
-            if b != PUBLIC_SERVER {
+            let is_slot = crate::triviewer::slot_of_id(&self.id)
+                .map_or(false, crate::triviewer::is_slot_alias);
+            if b != PUBLIC_SERVER && !is_slot {
                 config
                     .options
                     .insert("other-server-key".to_owned(), c.clone());
@@ -5357,21 +5376,63 @@ pub mod peer_online {
             let offlines = onlines.drain((onlines.len() / 2)..).collect();
             f(onlines, offlines)
         } else {
+            // TriViewer: ask each ID's own server (`@srv1`, `@srv2`, `@public`, `@host`),
+            // with the suffix stripped, and map the answers back to the full IDs.
             let query_timeout = std::time::Duration::from_millis(3_000);
-            match query_online_states_(&ids, query_timeout).await {
-                Ok((onlines, offlines)) => {
-                    f(onlines, offlines);
+            let mut groups: Vec<(Option<String>, Vec<String>, Vec<String>)> = Vec::new();
+            for id in ids {
+                let (pure, server) = crate::triviewer::online_target(&id);
+                match groups.iter_mut().find(|g| g.0 == server) {
+                    Some(g) => {
+                        g.1.push(pure);
+                        g.2.push(id);
+                    }
+                    None => groups.push((server, vec![pure], vec![id])),
                 }
-                Err(e) => {
-                    log::debug!("query onlines, {}", &e);
+            }
+            let futs = groups.into_iter().map(|(server, pure, full)| async move {
+                if server.as_deref() == Some("") {
+                    // Unconfigured slot: everything offline.
+                    return Ok((vec![], full));
                 }
+                let (on, _off) = query_online_states_(&pure, server, query_timeout).await?;
+                let mut onlines = Vec::new();
+                let mut offlines = Vec::new();
+                for (p, f) in pure.into_iter().zip(full.into_iter()) {
+                    if on.contains(&p) {
+                        onlines.push(f);
+                    } else {
+                        offlines.push(f);
+                    }
+                }
+                Ok::<_, hbb_common::anyhow::Error>((onlines, offlines))
+            });
+            let mut onlines = Vec::new();
+            let mut offlines = Vec::new();
+            let mut any_ok = false;
+            for r in hbb_common::futures::future::join_all(futs).await {
+                match r {
+                    Ok((on, off)) => {
+                        any_ok = true;
+                        onlines.extend(on);
+                        offlines.extend(off);
+                    }
+                    Err(e) => {
+                        log::debug!("query onlines, {}", &e);
+                    }
+                }
+            }
+            if any_ok {
+                f(onlines, offlines);
             }
         }
     }
 
-    async fn create_online_stream() -> ResultType<Stream> {
-        let (rendezvous_server, _servers, _contained) =
-            crate::get_rendezvous_server(READ_TIMEOUT).await;
+    async fn create_online_stream(server: Option<String>) -> ResultType<Stream> {
+        let rendezvous_server = match server {
+            Some(s) => crate::common::check_port(s, hbb_common::config::RENDEZVOUS_PORT),
+            None => crate::get_rendezvous_server(READ_TIMEOUT).await.0,
+        };
         let tmp: Vec<&str> = rendezvous_server.split(":").collect();
         if tmp.len() != 2 {
             bail!("Invalid server address: {}", rendezvous_server);
@@ -5386,6 +5447,7 @@ pub mod peer_online {
 
     async fn query_online_states_(
         ids: &Vec<String>,
+        server: Option<String>,
         timeout: std::time::Duration,
     ) -> ResultType<(Vec<String>, Vec<String>)> {
         let mut msg_out = RendezvousMessage::new();
@@ -5395,7 +5457,7 @@ pub mod peer_online {
             ..Default::default()
         });
 
-        let mut socket = match create_online_stream().await {
+        let mut socket = match create_online_stream(server).await {
             Ok(s) => s,
             Err(e) => {
                 log::debug!("Failed to create peers online stream, {e}");

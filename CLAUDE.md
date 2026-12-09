@@ -6,6 +6,7 @@ RustDesk server. It never hosts or accepts incoming connections. It is not
 distributed; it is for the repo owner's use only.
 
 - Base: upstream tag `1.5.5` (commit c8fcee5, hbb_common 4aa4ed2). Work on branch `triviewer`.
+- **Never push to `master` or push tags** (tags trigger upstream release workflows). Push only `triviewer`. In a new clone, add a `pre-push` hook that refuses `refs/heads/master` and `refs/tags/*`.
 - Full spec: `docs/triviewer/SPEC.md`. Status, phase plan, code map and build notes: `docs/triviewer/HANDOFF.md`.
 - Read HANDOFF.md at the start of every session. At the end of a session, update its **Status** and **Log** sections.
 

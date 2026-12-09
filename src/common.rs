@@ -2516,6 +2516,32 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    load_custom_client_inner();
+    triviewer_apply();
+}
+
+/// TriViewer: viewer-only identity and switches. Applied after any custom.txt, so it always wins.
+pub fn triviewer_apply() {
+    *config::APP_NAME.write().unwrap() = "TriViewer".to_owned();
+    {
+        let mut hard = config::HARD_SETTINGS.write().unwrap();
+        hard.insert("conn-type".to_owned(), "outgoing".to_owned());
+        hard.insert("disable-account".to_owned(), "Y".to_owned());
+        hard.insert("disable-ab".to_owned(), "Y".to_owned());
+        hard.insert("disable-installation".to_owned(), "Y".to_owned());
+    }
+    let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
+    for k in [
+        keys::OPTION_HIDE_REMOTE_PRINTER_SETTINGS,
+        keys::OPTION_HIDE_SECURITY_SETTINGS,
+        keys::OPTION_HIDE_STOP_SERVICE,
+        keys::OPTION_HIDE_HELP_CARDS,
+    ] {
+        builtin.insert(k.to_owned(), "Y".to_owned());
+    }
+}
+
+fn load_custom_client_inner() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2614,6 +2640,11 @@ pub fn get_dst_align_rgba() -> usize {
 }
 
 pub fn read_custom_client(config: &str) {
+    read_custom_client_inner(config);
+    triviewer_apply();
+}
+
+fn read_custom_client_inner(config: &str) {
     let Ok(data) = decode64(config) else {
         log::error!("Failed to decode custom client config");
         return;
