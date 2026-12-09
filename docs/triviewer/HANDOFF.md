@@ -3,7 +3,8 @@
 ## Status
 - **Phase 0 (scoping) – done.** The spec is agreed (`SPEC.md`). Code references below were verified against tag `1.5.5`.
 - **Phase 1 (pipeline) – done.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run (id 48378010228) was green in 54 min on a cold vcpkg cache. Artifacts: `triviewer-portable-windows-x86_64` (24 MB, self-extracting exe) and `triviewer-unsigned-windows-x86_64` (33 MB build dir). Later runs should be faster now that the vcpkg binary cache is saved.
-- **Next: Phase 2.**
+- **Phase 2 (Rust core) – code pushed (commit 04befbb), CI result: PENDING.** See "Phase 2 notes" below.
+- **Next: Phase 3** once the Phase 2 CI run is green.
 
 ## Starting a new session
 Owner prerequisites (one-time):
@@ -77,10 +78,23 @@ Each phase is one session. Before ending a phase, update **Status** and **Log**.
 ## Budget
 Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~150–250k output tokens. Use a lighter model for Phase 4's mechanical parts (languages, theme, tab trimming).
 
+## Phase 2 notes (what was built)
+- `src/common.rs`: `load_custom_client()` and `read_custom_client()` now call `triviewer_apply()` last, so it covers every entry point (core_main, flutter_ffi init, service). It sets `APP_NAME="TriViewer"`, hard settings `conn-type=outgoing`, `disable-account=Y`, `disable-ab=Y`, `disable-installation=Y`, and builtin `hide-remote-printer-settings`, `hide-security-settings`, `hide-stop-service`, `hide-help-cards` = `Y`. `hide-server-settings` is **not** set: Phase 4 replaces that tile itself.
+- In 1.5.5 the option key constants live in **`libs/base/src/config/keys.rs`** (crate `base`), not in hbb_common.
+- `APP_NAME != "RustDesk"` makes `is_custom_client()` true. Side effects: update checks and the updater are off (wanted). URI scheme becomes `triviewer://`. Config dir, logs and IPC pipe (`\\.\pipe\TriViewer\query…`) all derive from `APP_NAME`.
+- `flutter/windows/runner/main.cpp` fallback name and `Runner.rc` FileDescription/ProductName → TriViewer. Exe is still `rustdesk.exe`.
+- New `src/triviewer.rs`: LocalConfig keys `triviewer-srv1-host`, `triviewer-srv1-key`, `triviewer-srv2-host`, `triviewer-srv2-key` (trimmed on read). `resolve(slot)`, `slot_of_id(id)`, `online_target(id)`, `probe(slot)`, `probe_blocking(slot)`. A slot counts as configured when its host is non-empty.
+- `client.rs` `LoginConfigHandler::initialize`: `@srv1`/`@srv2` resolve to the slot's host+key every time (so key changes apply to old peers); the stored ID stays `<id>@srvN`. Slot peers never save or read `other-server-key`. `Client::start` bails with "Server N is not configured. Set its ID server in Settings > Network." when the slot has no host.
+- Probe mapping: TCP connect fails → `unreachable`; `secure_tcp_required` error containing "Signature mismatch" / "invalid public key" / signed-params errors → `key_mismatch` (an empty or malformed key is also `key_mismatch`); a server that never sends a KeyExchange, or a timeout (10 s overall) → `unreachable`. Under WebSocket there is no exchange, so `ready` only means reachable (Flutter can show "(ws)" when `use-ws` is on).
+- FFI: `main_triviewer_probe(slot: String) -> String` (non-Sync, so FRB runs it on a worker thread). Dart: `bind.mainTriviewerProbe(slot: 'srv1')` once the bridge is regenerated (CI does it).
+- `peer_online::query_online_states` groups IDs by `online_target`, strips the suffix, asks each server at port−1 in parallel, and maps answers back to the full IDs. IDs of an unconfigured slot report offline. IDs without a suffix still use the default server.
+- Verification: `src/triviewer.rs` and the `peer_online` module were type-checked locally in a scratch crate against the real hbb_common with stubs (see Local checks). The `initialize`/`start` edits, `triviewer_apply` and the FFI line were checked only by CI.
+
 ## Local checks (sandbox findings, Phase 1)
 - **hbb_common**: `cargo +1.75 check` works when the crate is copied out of the workspace with the root `Cargo.lock` (≈1 min): `cp -r libs/hbb_common $SCRATCH/ && cp Cargo.lock $SCRATCH/hbb_common/ && cd $SCRATCH/hbb_common && cargo +1.75 check`. Inside the workspace `cargo check -p hbb_common` fails because resolving the workspace fetches rust-webm's `libwebm` submodule from `chromium.googlesource.com`, which the sandbox proxy blocks (403). Rewriting that URL to a mirror was refused by the session's permission policy, so don't retry it.
 - **Main crate (`src/`)**: no local `cargo check` (same blocked host; also needs vcpkg libs). Rust changes in `src/` are verified only by CI, so batch them.
 - **Flutter**: works. `git clone --depth 1 -b 3.24.5 https://github.com/flutter/flutter.git ~/flutter-sdk`, then in `flutter/`: `flutter pub get --enforce-lockfile && flutter analyze --no-fatal-infos --no-fatal-warnings` (≈35 s). Baseline on unmodified 1.5.5: 36 errors, all from the missing `generated_bridge.dart` (CI generates it). Compare error counts against that baseline, or drop the CI `bridge-artifact` into the tree to get a clean analyze. `pub get` touches `pubspec.lock`; revert it before committing.
+- **Scratch type-check of our Rust modules** (works, seconds): a crate in the scratchpad with `hbb_common = { path = <copy of libs/hbb_common> }`, an empty `[workspace]`, the root `Cargo.lock`, a stub `mod common` (`check_port`, `secure_tcp_required`) and `#[path = ".../src/triviewer.rs"] mod triviewer;`. The same trick checked the `peer_online` module (extracted from client.rs, with stubs for `get_rendezvous_server` and `get_next_nonkeyexchange_msg`).
 - `gh` in the sandbox had no valid token, and the GitHub MCP tools have no Actions endpoints. To read CI results, use the public API (`curl https://api.github.com/repos/<owner>/<repo>/actions/runs?branch=triviewer`) or ask the owner.
 
 ## Log
