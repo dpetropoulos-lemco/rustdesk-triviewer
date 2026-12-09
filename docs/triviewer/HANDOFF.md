@@ -2,8 +2,8 @@
 
 ## Status
 - **Phase 0 (scoping) – done.** The spec is agreed (`SPEC.md`). Code references below were verified against tag `1.5.5`.
-- **Phase 1 (pipeline) – pushed, CI result pending.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run must be checked: Actions → "TriViewer Windows x64". If it failed, fix that before Phase 2.
-- **Next: Phase 2** (once the first CI run is green).
+- **Phase 1 (pipeline) – done.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run (id 48378010228) was green in 54 min on a cold vcpkg cache. Artifacts: `triviewer-portable-windows-x86_64` (24 MB, self-extracting exe) and `triviewer-unsigned-windows-x86_64` (33 MB build dir). Later runs should be faster now that the vcpkg binary cache is saved.
+- **Next: Phase 2.**
 
 ## Starting a new session
 Owner prerequisites (one-time):
@@ -85,4 +85,4 @@ Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~
 
 ## Log
 - 2026-12-09 – Scoping session. Spec agreed. Code references verified on 1.5.5. Mockup made: main window with 4 tabs; Settings › Network with 2 server cards + Public row. Its layout is reproduced in SPEC.md §3–4.
-- 2026-12-09 – Phase 1. Branch `triviewer` created from `master` (1.5.5 + docs; submodule `hbb_common` at 4aa4ed2). Added `triviewer-windows.yml`: inline bridge job (Flutter 3.22.3 only; skips upstream's 3.44 bridge), TopMostWindow x64 via the upstream reusable workflow, Windows x64 build with vcpkg binary cache always on, uploads `triviewer-unsigned-windows-x86_64` (build dir) and `triviewer-portable-windows-x86_64` (self-extracting exe). No signing/MSI/SBOM/release. Upstream workflows untouched; push-triggered ones only fire on `master`, but the owner should still disable the scheduled ones (`flutter-nightly.yml`, `update-webpki-roots.yml`) in the Actions tab. Local check findings above.
+- 2026-12-09 – Phase 1. Branch `triviewer` created from `master` (1.5.5 + docs; submodule `hbb_common` at 4aa4ed2). Added `triviewer-windows.yml`: inline bridge job (Flutter 3.22.3 only; skips upstream's 3.44 bridge), TopMostWindow x64 via the upstream reusable workflow, Windows x64 build with vcpkg binary cache always on, uploads `triviewer-unsigned-windows-x86_64` (build dir) and `triviewer-portable-windows-x86_64` (self-extracting exe). No signing/MSI/SBOM/release. Upstream workflows untouched; push-triggered ones only fire on `master`, but the owner should still disable the scheduled ones (`flutter-nightly.yml`, `update-webpki-roots.yml`) in the Actions tab. Local check findings above. CI run 48378010228: all 3 jobs green, 54 min.
