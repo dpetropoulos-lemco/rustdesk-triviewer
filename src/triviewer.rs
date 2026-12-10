@@ -16,6 +16,7 @@ pub const SRV2: &str = "srv2";
 pub const PUBLIC: &str = "public";
 
 pub const PROBE_READY: &str = "ready";
+pub const PROBE_READY_UNVERIFIED: &str = "ready_unverified";
 pub const PROBE_UNREACHABLE: &str = "unreachable";
 pub const PROBE_KEY_MISMATCH: &str = "key_mismatch";
 pub const PROBE_NOT_CONFIGURED: &str = "not_configured";
@@ -92,22 +93,21 @@ pub fn online_target(id: &str) -> (String, Option<String>) {
     }
 }
 
-fn is_key_error(e: &str) -> bool {
-    [
-        "Signature mismatch",
-        "invalid public key",
-        "Missing or invalid signed key exchange parameters",
-        "does not match its signature",
-        "Wrong their public length",
-    ]
-    .iter()
-    .any(|s| e.contains(s))
-}
+/// How long to wait for the server to open with a key exchange. Servers that support it send it
+/// right after accepting; older hbbs never send one (upstream tolerates that too).
+const KEY_EXCHANGE_WAIT_MS: u64 = 3_000;
 
-/// TCP connect to the slot's ID server plus a completed secure key exchange with its key.
-/// Returns one of `ready`, `unreachable`, `key_mismatch`, `not_configured`.
-/// Under WebSocket there is no key exchange, so `ready` means reachable only.
+/// TCP connect to the slot's ID server, then check the key against the server's opening
+/// KeyExchange (its signature must verify with the slot's key).
+/// Returns `ready`, `ready_unverified` (reachable, but the server offers no key exchange, so the
+/// key could not be checked here), `unreachable`, `key_mismatch` or `not_configured`.
+/// Under WebSocket there is no exchange either, so a connect counts as `ready_unverified`.
 pub async fn probe(slot: &str) -> &'static str {
+    use hbb_common::{
+        protobuf::Message as _,
+        rendezvous_proto::{rendezvous_message, RendezvousMessage},
+        sodiumoxide::crypto::sign,
+    };
     let Some((host, key)) = resolve(slot) else {
         return PROBE_NOT_CONFIGURED;
     };
@@ -116,25 +116,56 @@ pub async fn probe(slot: &str) -> &'static str {
         let mut conn = match connect_tcp(addr.as_str(), PROBE_TIMEOUT_MS).await {
             Ok(c) => c,
             Err(e) => {
-                log::info!("triviewer probe {slot}: connect failed: {e}");
+                log::info!("triviewer probe {slot}: connect to {addr} failed: {e}");
                 return PROBE_UNREACHABLE;
             }
         };
-        match crate::common::secure_tcp_required(&mut conn, &key).await {
-            Ok(()) => PROBE_READY,
-            Err(e) => {
-                let e = e.to_string();
-                log::info!("triviewer probe {slot}: {e}");
-                if is_key_error(&e) {
-                    PROBE_KEY_MISMATCH
-                } else {
-                    PROBE_UNREACHABLE
-                }
+        if hbb_common::config::use_ws() {
+            return PROBE_READY_UNVERIFIED;
+        }
+        let first = tokio::time::timeout(
+            std::time::Duration::from_millis(KEY_EXCHANGE_WAIT_MS),
+            conn.next(),
+        )
+        .await;
+        let bytes = match first {
+            Err(_) => {
+                log::info!("triviewer probe {slot}: {addr} reachable, no key exchange offered");
+                return PROBE_READY_UNVERIFIED;
             }
+            Ok(Some(Ok(bytes))) => bytes,
+            Ok(other) => {
+                log::info!(
+                    "triviewer probe {slot}: {addr} closed or failed: {:?}",
+                    other.map(|r| r.err())
+                );
+                return PROBE_UNREACHABLE;
+            }
+        };
+        let ex = match RendezvousMessage::parse_from_bytes(&bytes).map(|m| m.union) {
+            Ok(Some(rendezvous_message::Union::KeyExchange(ex))) => ex,
+            _ => {
+                log::info!(
+                    "triviewer probe {slot}: {addr} sent something other than a key exchange"
+                );
+                return PROBE_READY_UNVERIFIED;
+            }
+        };
+        let Some(pk) = crate::common::get_rs_pk(&key) else {
+            log::info!("triviewer probe {slot}: the configured key is not a valid public key");
+            return PROBE_KEY_MISMATCH;
+        };
+        if ex.keys.len() == 1 && sign::verify(&ex.keys[0], &pk).is_ok() {
+            PROBE_READY
+        } else {
+            log::info!(
+                "triviewer probe {slot}: {addr} key exchange signature does not match the key"
+            );
+            PROBE_KEY_MISMATCH
         }
     };
     match tokio::time::timeout(
-        std::time::Duration::from_millis(PROBE_TIMEOUT_MS + 2_000),
+        std::time::Duration::from_millis(PROBE_TIMEOUT_MS + KEY_EXCHANGE_WAIT_MS + 1_000),
         fut,
     )
     .await

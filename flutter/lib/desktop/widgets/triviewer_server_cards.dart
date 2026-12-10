@@ -67,6 +67,9 @@ String _tvStatusDetail(String slot) {
   switch (status) {
     case kTvReady:
       return 'Reachable, key verified.$ago';
+    case kTvReadyUnverified:
+      return 'Reachable. This server does not offer a key exchange, so the key '
+          'is checked only when you connect.$ago';
     case kTvUnreachable:
       return 'The ID server did not answer.$ago';
     case kTvKeyMismatch:

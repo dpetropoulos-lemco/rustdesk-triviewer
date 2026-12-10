@@ -19,6 +19,8 @@ const String kTvPublicHost = 'rs-ny.rustdesk.com';
 const String kTvOptionFavVia = 'triviewer-fav-via';
 
 const String kTvReady = 'ready';
+// Reachable, but the server offers no key exchange, so the key can't be checked here.
+const String kTvReadyUnverified = 'ready_unverified';
 const String kTvUnreachable = 'unreachable';
 const String kTvKeyMismatch = 'key_mismatch';
 const String kTvNotConfigured = 'not_configured';
@@ -112,6 +114,7 @@ class TriviewerStatus {
   static Color color(String status) {
     switch (status) {
       case kTvReady:
+      case kTvReadyUnverified:
         return Colors.green;
       case kTvUnreachable:
       case kTvKeyMismatch:
@@ -125,6 +128,8 @@ class TriviewerStatus {
     switch (status) {
       case kTvReady:
         return 'Ready';
+      case kTvReadyUnverified:
+        return 'Ready (key not checked)';
       case kTvUnreachable:
         return 'Not ready: unreachable';
       case kTvKeyMismatch:
