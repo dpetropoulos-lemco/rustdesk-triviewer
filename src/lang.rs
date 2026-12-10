@@ -1,115 +1,10 @@
 use hbb_common::regex::Regex;
 use std::ops::Deref;
 
-mod ar;
-mod az;
-mod be;
-mod bg;
-mod ca;
-mod cn;
-mod cs;
-mod da;
-mod de;
-mod el;
 mod en;
-mod eo;
-mod es;
-mod et;
-mod eu;
-mod fa;
-mod gu;
-mod fr;
-mod he;
-mod hi;
-mod hr;
-mod hu;
-mod id;
-mod it;
-mod ja;
-mod ko;
-mod kz;
-mod lt;
-mod lv;
-mod nb;
-mod nl;
-mod pl;
-mod pt_BR;
-mod pt_PT;
-mod ro;
-mod ru;
-mod sc;
-mod sk;
-mod sl;
-mod sq;
-mod sr;
-mod sv;
-mod th;
-mod tr;
-mod tw;
-mod uk;
-mod ur;
-mod vi;
-mod ta;
-mod ge;
-mod fi;
-mod ml;
-mod gl;
 
-pub const LANGS: &[(&str, &str)] = &[
-    ("en", "English"),
-    ("it", "Italiano"),
-    ("fr", "Français"),
-    ("de", "Deutsch"),
-    ("nl", "Nederlands"),
-    ("nb", "Norsk bokmål"),
-    ("zh-cn", "简体中文"),
-    ("zh-tw", "繁體中文"),
-    ("pt-pt", "Português (Portugal)"),
-    ("pt-br", "Português (Brasil)"),
-    ("es", "Español"),
-    ("et", "Eesti keel"),
-    ("eu", "Euskara"),
-    ("hu", "Magyar"),
-    ("bg", "Български"),
-    ("be", "Беларуская"),
-    ("ru", "Русский"),
-    ("sk", "Slovenčina"),
-    ("id", "Indonesia"),
-    ("cs", "Čeština"),
-    ("da", "Dansk"),
-    ("eo", "Esperanto"),
-    ("tr", "Türkçe"),
-    ("vi", "Tiếng Việt"),
-    ("pl", "Polski"),
-    ("ja", "日本語"),
-    ("ko", "한국어"),
-    ("kz", "Қазақ"),
-    ("uk", "Українська"),
-    ("ur", "اردو"),
-    ("fa", "فارسی"),
-    ("ca", "Català"),
-    ("gl", "Galego"),
-    ("el", "Ελληνικά"),
-    ("sv", "Svenska"),
-    ("sq", "Shqip"),
-    ("sr", "Srpski"),
-    ("th", "ภาษาไทย"),
-    ("sl", "Slovenščina"),
-    ("ro", "Română"),
-    ("lt", "Lietuvių"),
-    ("lv", "Latviešu"),
-    ("ar", "العربية"),
-    ("he", "עברית"),
-    ("hr", "Hrvatski"),
-    ("sc", "Sardu"),
-    ("ta", "தமிழ்"),
-    ("ge", "ქართული"),
-    ("fi", "Suomi"),
-    ("ml", "മലയാളം"),
-    ("hi", "हिंदी"),
-    ("gu", "ગુજરાતી"),
-    ("az", "Azərbaycan dili"),
-];
+// TriViewer: English only.
+pub const LANGS: &[(&str, &str)] = &[("en", "English")];
 
 pub(crate) fn cjk_ui_unavailable() -> bool {
     cfg!(all(
@@ -208,63 +103,9 @@ pub fn translate_locale(name: String, locale: &str) -> String {
         locale,
         cjk_ui_unavailable(),
     );
-    let m = match lang.as_str() {
-        "fr" => fr::T.deref(),
-        "zh-cn" => cn::T.deref(),
-        "it" => it::T.deref(),
-        "zh-tw" => tw::T.deref(),
-        "de" => de::T.deref(),
-        "nb" => nb::T.deref(),
-        "nl" => nl::T.deref(),
-        "es" => es::T.deref(),
-        "et" => et::T.deref(),
-        "eu" => eu::T.deref(),
-        "hu" => hu::T.deref(),
-        "ru" => ru::T.deref(),
-        "eo" => eo::T.deref(),
-        "id" => id::T.deref(),
-        "br" => pt_BR::T.deref(),
-        "pt" => pt_BR::T.deref(),
-        "pt-br" => pt_BR::T.deref(),
-        "pt-pt" => pt_PT::T.deref(),
-        "tr" => tr::T.deref(),
-        "cs" => cs::T.deref(),
-        "da" => da::T.deref(),
-        "sk" => sk::T.deref(),
-        "vi" => vi::T.deref(),
-        "pl" => pl::T.deref(),
-        "ja" => ja::T.deref(),
-        "ko" => ko::T.deref(),
-        "kz" => kz::T.deref(),
-        "uk" => uk::T.deref(),
-        "fa" => fa::T.deref(),
-        "fi" => fi::T.deref(),
-        "ca" => ca::T.deref(),
-        "el" => el::T.deref(),
-        "sv" => sv::T.deref(),
-        "sq" => sq::T.deref(),
-        "sr" => sr::T.deref(),
-        "th" => th::T.deref(),
-        "sl" => sl::T.deref(),
-        "ro" => ro::T.deref(),
-        "lt" => lt::T.deref(),
-        "lv" => lv::T.deref(),
-        "ar" => ar::T.deref(),
-        "bg" => bg::T.deref(),
-        "be" => be::T.deref(),
-        "he" => he::T.deref(),
-        "hr" => hr::T.deref(),
-        "ur" => ur::T.deref(),
-        "sc" => sc::T.deref(),
-        "ta" => ta::T.deref(),
-        "ge" => ge::T.deref(),
-        "ml" => ml::T.deref(),
-        "hi" => hi::T.deref(),
-        "gu" => gu::T.deref(),
-        "gl" => gl::T.deref(),
-        "az" => az::T.deref(),
-        _ => en::T.deref(),
-    };
+    // TriViewer: English only.
+    let _ = &lang;
+    let m = en::T.deref();
     let (name, placeholder_value) = extract_placeholder(&name);
     let replace = |s: &&str| {
         let mut s = s.to_string();
@@ -426,76 +267,5 @@ mod test {
         assert_eq!(f("", "zh_MO", false), "zh-tw");
         assert_eq!(f("", "zh-Hans-HK", false), "zh-cn");
     }
-
-    #[test]
-    fn test_translations_keep_the_placeholder_of_their_key() {
-        use super::*;
-
-        // translate() puts the caller's value where `{}` is, so a translation without `{}` drops it.
-        for table in [&*ru::T, &*sc::T, &*vi::T] {
-            for (key, value) in table.iter() {
-                if key.contains("{}") && !value.is_empty() {
-                    assert!(value.contains("{}"), "{key:?} => {value:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn test_translations_keep_the_placeholders_of_their_english_text() {
-        use super::*;
-
-        // Some callers fill `{}` themselves (Dart `.replaceAll('{}', ...)`), so the English text,
-        // not only the key, decides how many `{}` a translation needs.
-        for table in [&*fa::T, &*nl::T, &*sc::T] {
-            for (key, value) in table.iter() {
-                if value.is_empty() {
-                    continue;
-                }
-                let english = en::T.get(key).filter(|v| !v.is_empty()).unwrap_or(key);
-                assert_eq!(
-                    english.matches("{}").count(),
-                    value.matches("{}").count(),
-                    "{key:?} => {value:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn test_translations_spell_the_app_name_as_rustdesk() {
-        use super::*;
-
-        // translate() swaps the exact "RustDesk" for a custom client's name, so any other
-        // spelling stays visible in custom clients.
-        let re = hbb_common::regex::Regex::new(r"(?i)\brus?t?desk\b").unwrap();
-        for table in [&*da::T, &*el::T, &*es::T, &*nl::T, &*uk::T] {
-            for (key, value) in table.iter() {
-                for found in re.find_iter(value) {
-                    assert_eq!(found.as_str(), "RustDesk", "{key:?} => {value:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn test_id_input_tips_show_the_syntax_the_id_field_accepts() {
-        use super::*;
-
-        // The ID field parses `<id>@<server>?key=<key>` and `<id>@public` literally.
-        let query = hbb_common::regex::Regex::new(r"\?(\w+)=").unwrap();
-        for table in [&*ca::T, &*da::T, &*es::T, &*hr::T] {
-            for key in ["id_input_tip", "web_id_input_tip"] {
-                let value = table[key];
-                if value.is_empty() {
-                    continue;
-                }
-                assert!(value.contains("?key="), "{key:?} => {value:?}");
-                assert!(value.contains("<id>@public"), "{key:?} => {value:?}");
-                for found in query.captures_iter(value) {
-                    assert_eq!(&found[1], "key", "{key:?} => {value:?}");
-                }
-            }
-        }
-    }
+    // TriViewer: tests over non-English tables removed with those tables.
 }
