@@ -1367,10 +1367,13 @@ pub fn get_local_option(key: &str) -> String {
         || key == keys::OPTION_ENABLE_IPV6_PUNCH
         || key == keys::OPTION_ENABLE_WEBRTC
     {
+        // TriViewer: upstream turns these on by default only when the default ID server is the
+        // public one. TriViewer has no default server (it would always count as public), and its
+        // private slots behave like a custom server, where OSS hbbs supports none of these. So
+        // default them off everywhere, as stock RustDesk does with a custom server; TCP punch
+        // and relay still work. The user can turn them on in Settings > General.
         if v.is_empty() {
-            if !is_public(&Config::get_rendezvous_server()) {
-                return "N".to_owned();
-            }
+            return "N".to_owned();
         }
     }
     if key == "lang" && (v == "pt" || v == "br") {
