@@ -154,6 +154,7 @@ pub extern "C" fn rustdesk_core_main_args(args_len: *mut c_int) -> *mut *mut c_c
     {
         match crate::core_main::core_main() {
             Some(crate::core_main::CoreMainAction::StartUi(args)) => {
+                crate::triviewer_pin::start();
                 return rust_args_to_c_args(args, args_len);
             }
             Some(crate::core_main::CoreMainAction::ExitFailure(err)) => {

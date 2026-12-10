@@ -23,6 +23,9 @@ pub use self::rendezvous_mediator::*;
 pub mod common;
 /// cbindgen:ignore
 pub mod triviewer;
+#[cfg(windows)]
+/// cbindgen:ignore
+pub mod triviewer_pin;
 #[cfg(not(any(target_os = "ios")))]
 pub mod ipc;
 #[cfg(not(any(
