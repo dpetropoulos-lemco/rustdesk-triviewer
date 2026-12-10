@@ -4,7 +4,8 @@
 - **Phase 0 (scoping) – done.** The spec is agreed (`SPEC.md`). Code references below were verified against tag `1.5.5`.
 - **Phase 1 (pipeline) – done.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run (id 48378010228) was green in 54 min on a cold vcpkg cache. Artifacts: `triviewer-portable-windows-x86_64` (24 MB, self-extracting exe) and `triviewer-unsigned-windows-x86_64` (33 MB build dir). Later runs should be faster now that the vcpkg binary cache is saved.
 - **Phase 2 (Rust core) – done.** Commit 04befbb, CI run 48405877089 green in 28 min (vcpkg cache hit). See "Phase 2 notes" below. Not yet tested on Windows: the UI is still upstream's, so slots can only be set once Phase 4 adds the Network cards (or by hand in `%APPDATA%\TriViewer\config\TriViewer_local.toml`, section `[options]`).
-- **Next: Phase 3** (main window). The fork's `master` is protected by an active ruleset (no updates/deletions/force pushes).
+- **Phase 3 (main window) – code pushed (commit 2467e41), CI result: PENDING.** See "Phase 3 notes".
+- **Next: Phase 4** once the Phase 3 CI run is green. The fork's `master` is protected by an active ruleset (no updates/deletions/force pushes).
 
 ## Starting a new session
 Owner prerequisites (one-time):
@@ -89,6 +90,16 @@ Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~
 - FFI: `main_triviewer_probe(slot: String) -> String` (non-Sync, so FRB runs it on a worker thread). Dart: `bind.mainTriviewerProbe(slot: 'srv1')` once the bridge is regenerated (CI does it).
 - `peer_online::query_online_states` groups IDs by `online_target`, strips the suffix, asks each server at port−1 in parallel, and maps answers back to the full IDs. IDs of an unconfigured slot report offline. IDs without a suffix still use the default server.
 - Verification: `src/triviewer.rs` and the `peer_online` module were type-checked locally in a scratch crate against the real hbb_common with stubs (see Local checks). Everything else compiled in CI run 48405877089.
+
+## Phase 3 notes (what was built)
+- `PeerTabIndex` is now `srv1, srv2, pub, fav, lan, ab, group` (`maxTabCount = 7`). `lan/ab/group` stay only so upstream code naming them compiles; `isEnabled` is false for them. Helpers `peerTabSlot(index)` and `isServerPeerTab(index)` in `peer_tab_model.dart`. Upstream's persisted 5-long visible/order lists fail the length checks and are ignored, so no option bump was needed.
+- `RecentPeersView(tab: …)` filters `gFFI.recentPeersModel` by `tvSlotOfId(peer.id) == peerTabSlot(tab)`. `RecentPeerCard` takes `tab` (default `srv1`). Peers without a slot suffix appear in no tab.
+- New `flutter/lib/models/triviewer_model.dart`: slot constants and labels, `tvSlotOfId`, `tvDisplayId`, `tvSlotHost`, Favorites "via" option (`triviewer-fav-via` in LocalConfig), `TriviewerStatus` (RxMap of probe results; `start()` polls every 60 s, `refresh([slot])`), `TvStatusDot`, `TvStatusStrip`. Phase 4's Network cards should call `TriviewerStatus.refresh(slot)` after Apply/Test.
+- `peer_tab_page.dart`: three `RecentPeersView` entries + Favorites; `initState` loads recent and favorite peers and starts the status polling. Tab label = dot (or star) + name + count; tooltip = label · host · state. Multi-select delete and "add to favorites" use the enum instead of raw indices.
+- `connection_page.dart`: Connect appends `@<slot>` unless the ID already contains `@`. The slot is the picked autocomplete peer's or the last remote ID's (until the text is edited or the tab changes), else the current server tab's, else (Favorites) `tvFavVia()`. A "via Server N · host" chip sits under the ID box; on Favorites it is a dropdown. Bottom: `TvStatusStrip` replaces the single-server `OnlineStatusWidget` in outgoing-only mode; click an entry to re-probe.
+- `desktop_home_page.dart`: no left pane in outgoing-only mode (Settings is the title-bar button).
+- Suffix-free display: `formatID()` strips `@srv1|@srv2|@public` (`stripTvSlot()` in `id_formatter.dart`), and `getDesktopTabLabel()` uses `stripTvSlot`, which covers remote/file/terminal tab labels and window titles. Not yet covered: dialogs and toolbars that print the raw `id` (Phase 5 polish).
+- Not handled: the mobile pages (unused), the tab visibility/reorder menu (still works over the 4 enabled tabs).
 
 ## Local checks (sandbox findings, Phase 1)
 - **hbb_common**: `cargo +1.75 check` works when the crate is copied out of the workspace with the root `Cargo.lock` (≈1 min): `cp -r libs/hbb_common $SCRATCH/ && cp Cargo.lock $SCRATCH/hbb_common/ && cd $SCRATCH/hbb_common && cargo +1.75 check`. Inside the workspace `cargo check -p hbb_common` fails because resolving the workspace fetches rust-webm's `libwebm` submodule from `chromium.googlesource.com`, which the sandbox proxy blocks (403). Rewriting that URL to a mirror was refused by the session's permission policy, so don't retry it.
