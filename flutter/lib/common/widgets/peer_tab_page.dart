@@ -26,6 +26,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import '../../common.dart';
 import '../../models/platform_model.dart';
 import '../../models/triviewer_model.dart';
+import '../../desktop/widgets/triviewer_import_dialog.dart';
 
 class PeerTabPage extends StatefulWidget {
   const PeerTabPage({Key? key}) : super(key: key);
@@ -103,8 +104,8 @@ class _PeerTabPageState extends State<PeerTabPage>
   Widget _tvTabLabel(int t, Color color) {
     final slot = peerTabSlot(t);
     return AnimatedBuilder(
-        animation: Listenable.merge(
-            [gFFI.recentPeersModel, gFFI.favoritePeersModel]),
+        animation:
+            Listenable.merge([gFFI.recentPeersModel, gFFI.favoritePeersModel]),
         builder: (context, _) {
           final count = slot != null
               ? gFFI.recentPeersModel.peers
@@ -626,6 +627,21 @@ class _PeerTabPageState extends State<PeerTabPage>
         });
   }
 
+  /// TriViewer: import PCs from a stock RustDesk into the current server tab.
+  Widget _tvImportAction(PeerTabModel model) {
+    return _hoverAction(
+        context: context,
+        toolTip: 'Import PCs from RustDesk',
+        child: Icon(
+          Icons.download_rounded,
+          size: 18,
+        ),
+        onTap: () {
+          final slot = peerTabSlot(model.currentTab);
+          if (slot != null) showTvImportDialog(slot);
+        });
+  }
+
   bool _showWebConsole(PeerTabModel model) =>
       model.currentTab == PeerTabIndex.ab.index &&
       gFFI.userModel.isLogin &&
@@ -636,6 +652,10 @@ class _PeerTabPageState extends State<PeerTabPage>
     final model = Provider.of<PeerTabModel>(context);
     return [
       const PeerSearchBar().marginOnly(right: 13),
+      Offstage(
+        offstage: !isServerPeerTab(model.currentTab),
+        child: _tvImportAction(model),
+      ),
       _createRefresh(
           index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
       _createRefresh(
@@ -707,6 +727,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     // Always show search, refresh
     List<Widget> actions = [
       const PeerSearchBar(),
+      if (isServerPeerTab(model.currentTab)) _tvImportAction(model),
       if (model.currentTab == PeerTabIndex.ab.index)
         _createRefresh(
             index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),

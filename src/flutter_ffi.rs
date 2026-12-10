@@ -2676,6 +2676,18 @@ pub fn main_triviewer_probe(slot: String) -> String {
     crate::triviewer::probe_blocking(&slot)
 }
 
+pub fn main_triviewer_move_peer(id: String, to_slot: String) -> String {
+    crate::triviewer::move_peer(&id, &to_slot)
+}
+
+pub fn main_triviewer_list_stock_peers() -> String {
+    crate::triviewer::list_stock_peers()
+}
+
+pub fn main_triviewer_import_stock_peers(ids: Vec<String>, slot: String) -> String {
+    crate::triviewer::import_stock_peers(ids, &slot)
+}
+
 pub fn main_check_hwcodec() {
     check_hwcodec()
 }

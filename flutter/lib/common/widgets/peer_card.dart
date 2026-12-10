@@ -689,7 +689,8 @@ abstract class BasePeerCard extends StatelessWidget {
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
+        if (!isViewCameraMenuHidden())
+          action('View camera', isViewCamera: true),
         if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
         if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
@@ -1099,11 +1100,7 @@ class RecentPeerCard extends BasePeerCard {
       PeerTabIndex tab = PeerTabIndex.srv1,
       EdgeInsets? menuPadding,
       Key? key})
-      : super(
-            peer: peer,
-            tab: tab,
-            menuPadding: menuPadding,
-            key: key);
+      : super(peer: peer, tab: tab, menuPadding: menuPadding, key: key);
 
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
@@ -1132,9 +1129,39 @@ class RecentPeerCard extends BasePeerCard {
       menuItems.add(_addToAb(peer));
     }
 
+    final moveTo = tab == PeerTabIndex.srv1
+        ? kTvSlot2
+        : (tab == PeerTabIndex.srv2 ? kTvSlot1 : null);
+    if (moveTo != null) {
+      menuItems.add(MenuEntryDivider());
+      menuItems.add(_tvMoveAction(peer.id, moveTo));
+    }
+
     menuItems.add(MenuEntryDivider());
     menuItems.add(_removeAction(peer.id));
     return menuItems;
+  }
+
+  /// TriViewer: moves the PC with all its settings to the other server tab.
+  MenuEntryBase<String> _tvMoveAction(String id, String toSlot) {
+    return MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) => Text(
+        'Move to ${tvSlotLabel(toSlot)}',
+        style: style,
+      ),
+      proc: () async {
+        final err = await bind.mainTriviewerMovePeer(id: id, toSlot: toSlot);
+        if (err.isEmpty) {
+          showToast('Moved to ${tvSlotLabel(toSlot)}');
+        } else {
+          BotToast.showText(contentColor: Colors.red, text: err);
+        }
+        bind.mainLoadRecentPeers();
+        bind.mainLoadFavPeers();
+      },
+      padding: menuPadding,
+      dismissOnClicked: true,
+    );
   }
 
   @protected
