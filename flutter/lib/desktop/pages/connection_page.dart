@@ -20,6 +20,8 @@ import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
+import '../../models/peer_tab_model.dart';
+import '../../models/triviewer_model.dart';
 
 class OnlineStatusWidget extends StatefulWidget {
   const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
@@ -216,9 +218,75 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   final _menuOpen = false.obs;
 
+  // TriViewer: the server a connect from the ID box goes through.
+  // A peer picked from the autocomplete (or the last remote ID) keeps its own
+  // server until the text is edited or the tab changes.
+  String? _tvPickedSlot;
+  int _tvLastTab = -1;
+
+  String _tvViaSlot() {
+    if (_tvPickedSlot != null) return _tvPickedSlot!;
+    return peerTabSlot(gFFI.peerTabModel.currentTab) ?? tvFavVia();
+  }
+
+  /// `id` with the server suffix of the via-chip, unless it already names one.
+  String _tvTargetId(String id) {
+    if (id.isEmpty || id.contains('@')) return id;
+    return '$id@${_tvViaSlot()}';
+  }
+
+  void _onTvTabChanged() {
+    final t = gFFI.peerTabModel.currentTab;
+    if (t != _tvLastTab) {
+      _tvLastTab = t;
+      if (_tvPickedSlot != null && mounted) {
+        setState(() => _tvPickedSlot = null);
+      }
+    }
+  }
+
+  Widget _tvViaChip(BuildContext context) {
+    return AnimatedBuilder(
+        animation: gFFI.peerTabModel,
+        builder: (context, _) {
+          final slot = _tvViaSlot();
+          final host = tvSlotHost(slot);
+          final chip = Row(mainAxisSize: MainAxisSize.min, children: [
+            TvStatusDot(slot: slot),
+            const SizedBox(width: 6),
+            Text(
+              'via ${tvSlotLabel(slot)}${host.isNotEmpty ? ' · $host' : ''}',
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).textTheme.bodySmall?.color),
+            ),
+          ]);
+          final onFav =
+              gFFI.peerTabModel.currentTab == PeerTabIndex.fav.index;
+          if (!onFav || _tvPickedSlot != null) return chip;
+          return PopupMenuButton<String>(
+            tooltip: 'Connect via',
+            itemBuilder: (_) => kTvSlots
+                .map((s) => PopupMenuItem<String>(
+                    value: s, child: Text(tvSlotLabel(s))))
+                .toList(),
+            onSelected: (s) async {
+              await tvSetFavVia(s);
+              if (mounted) setState(() {});
+            },
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              chip,
+              const Icon(Icons.arrow_drop_down, size: 16),
+            ]),
+          );
+        });
+  }
+
   @override
   void initState() {
     super.initState();
+    _tvLastTab = gFFI.peerTabModel.currentTab;
+    gFFI.peerTabModel.addListener(_onTvTabChanged);
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
     if (_idController.text.isEmpty) {
@@ -227,6 +295,7 @@ class _ConnectionPageState extends State<ConnectionPage>
         if (lastRemoteId != _idController.id) {
           setState(() {
             _idController.id = lastRemoteId;
+            _tvPickedSlot = tvSlotOfId(lastRemoteId);
           });
         }
       });
@@ -238,6 +307,7 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   @override
   void dispose() {
+    gFFI.peerTabModel.removeListener(_onTvTabChanged);
     _idController.dispose();
     windowManager.removeListener(this);
     _allPeersLoader.clear();
@@ -319,8 +389,8 @@ class _ConnectionPageState extends State<ConnectionPage>
             Expanded(child: PeerTabPage()),
           ],
         ).paddingOnly(left: 12.0)),
-        if (!isOutgoingOnly) const Divider(height: 1),
-        if (!isOutgoingOnly) OnlineStatusWidget()
+        const Divider(height: 1),
+        if (isOutgoingOnly) const TvStatusStrip() else OnlineStatusWidget()
       ],
     );
   }
@@ -332,7 +402,7 @@ class _ConnectionPageState extends State<ConnectionPage>
       bool isViewCamera = false,
       bool isTerminal = false,
       bool isTcpTunneling = false}) {
-    var id = _idController.id;
+    var id = _tvTargetId(_idController.id);
     connect(context, id,
         isFileTransfer: isFileTransfer,
         isViewCamera: isViewCamera,
@@ -348,7 +418,7 @@ class _ConnectionPageState extends State<ConnectionPage>
             bool isTcpTunneling = false}) =>
         MenuEntryButton<String>(
           childBuilder: (style) => Text(translate(title), style: style),
-          proc: () => connect(context, _idController.id,
+          proc: () => connect(context, _tvTargetId(_idController.id),
               loginMethod: 'request-approval',
               isFileTransfer: isFileTransfer,
               isViewCamera: isViewCamera,
@@ -474,6 +544,9 @@ class _ConnectionPageState extends State<ConnectionPage>
                           inputFormatters: [IDTextInputFormatter()],
                           onChanged: (v) {
                             _idController.id = v;
+                            if (_tvPickedSlot != null) {
+                              setState(() => _tvPickedSlot = null);
+                            }
                           },
                           onSubmitted: (_) {
                             onConnect();
@@ -483,6 +556,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                   onSelected: (option) {
                     setState(() {
                       _idController.id = option.id;
+                      _tvPickedSlot = tvSlotOfId(option.id);
                       FocusScope.of(context).unfocus();
                     });
                   },
@@ -550,6 +624,10 @@ class _ConnectionPageState extends State<ConnectionPage>
                 )),
               ],
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _tvViaChip(context),
+            ).marginOnly(top: 8),
             Padding(
               padding: const EdgeInsets.only(top: 13.0),
               child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [

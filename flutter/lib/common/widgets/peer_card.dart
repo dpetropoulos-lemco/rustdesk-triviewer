@@ -16,6 +16,7 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/popup_menu.dart';
 import 'dart:math' as math;
+import '../../models/triviewer_model.dart';
 
 typedef PopupMenuEntryBuilder = Future<List<mod_menu.PopupMenuEntry<String>>>
     Function(BuildContext);
@@ -47,6 +48,23 @@ class _PeerCard extends StatefulWidget {
 /// State for the connection page.
 class _PeerCardState extends State<_PeerCard>
     with AutomaticKeepAliveClientMixin {
+  // TriViewer: on Favorites, a small S1 / S2 / Public tag shows the peer's server.
+  Widget _tvSlotTag(BuildContext context) {
+    final slot = tvSlotOfId(widget.peer.id);
+    if (widget.tab != PeerTabIndex.fav || slot == null) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(left: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(tvSlotShort(slot), style: const TextStyle(fontSize: 10)),
+    );
+  }
+
   var _menuPos = RelativeRect.fill;
   final double _cardRadius = 16;
   final double _tileRadius = 5;
@@ -193,6 +211,7 @@ class _PeerCardState extends State<_PeerCard>
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
+                        _tvSlotTag(context),
                       ]).marginOnly(top: isPortrait ? 0 : 2),
                       Row(
                         children: [
@@ -375,6 +394,7 @@ class _PeerCardState extends State<_PeerCard>
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
+                        _tvSlotTag(context),
                       ]).paddingSymmetric(vertical: 8)),
                       checkBoxOrActionMoreLandscape(peer, isTile: false),
                     ],
@@ -919,7 +939,9 @@ abstract class BasePeerCard extends StatelessWidget {
       proc: () {
         onSubmit() async {
           switch (tab) {
-            case PeerTabIndex.recent:
+            case PeerTabIndex.srv1:
+            case PeerTabIndex.srv2:
+            case PeerTabIndex.pub:
               await bind.mainRemovePeer(id: id);
               bind.mainLoadRecentPeers();
               break;
@@ -1072,10 +1094,14 @@ abstract class BasePeerCard extends StatelessWidget {
 }
 
 class RecentPeerCard extends BasePeerCard {
-  RecentPeerCard({required Peer peer, EdgeInsets? menuPadding, Key? key})
+  RecentPeerCard(
+      {required Peer peer,
+      PeerTabIndex tab = PeerTabIndex.srv1,
+      EdgeInsets? menuPadding,
+      Key? key})
       : super(
             peer: peer,
-            tab: PeerTabIndex.recent,
+            tab: tab,
             menuPadding: menuPadding,
             key: key);
 

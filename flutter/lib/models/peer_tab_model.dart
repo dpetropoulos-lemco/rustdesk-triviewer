@@ -9,29 +9,49 @@ import 'package:get/get.dart';
 
 import '../common.dart';
 import 'model.dart';
+import 'triviewer_model.dart';
 
+// TriViewer: three server tabs (recent sessions per ID server) and Favorites.
+// lan/ab/group stay in the enum so the upstream code that names them still compiles,
+// but they are never enabled.
 enum PeerTabIndex {
-  recent,
+  srv1,
+  srv2,
+  pub,
   fav,
   lan,
   ab,
   group,
 }
 
+/// The slot (`srv1`, `srv2`, `public`) of a server tab, or null for other tabs.
+String? peerTabSlot(int index) {
+  if (index == PeerTabIndex.srv1.index) return kTvSlot1;
+  if (index == PeerTabIndex.srv2.index) return kTvSlot2;
+  if (index == PeerTabIndex.pub.index) return kTvSlotPublic;
+  return null;
+}
+
+bool isServerPeerTab(int index) => peerTabSlot(index) != null;
+
 class PeerTabModel with ChangeNotifier {
   WeakReference<FFI> parent;
   int get currentTab => _currentTab;
   int _currentTab = 0; // index in tabNames
-  static const int maxTabCount = 5;
+  static const int maxTabCount = 7;
   static const List<String> tabNames = [
-    'Recent sessions',
+    'Server 1',
+    'Server 2',
+    'Public',
     'Favorites',
     'Discovered',
     'Address book',
     'Accessible devices',
   ];
   static const List<IconData> icons = [
-    Icons.access_time_filled,
+    Icons.dns,
+    Icons.dns,
+    Icons.public,
     Icons.star,
     Icons.explore,
     IconFont.addressBook,
@@ -40,9 +60,11 @@ class PeerTabModel with ChangeNotifier {
   List<bool> isEnabled = List.from([
     true,
     true,
-    !isWeb && bind.mainGetLocalOption(key: "disable-discovery-panel") != "Y",
-    !(bind.isDisableAb() || bind.isDisableAccount()),
-    !(bind.isDisableGroupPanel() || bind.isDisableAccount()),
+    true,
+    true,
+    false,
+    false,
+    false,
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
   List<bool> get isVisibleEnabled => () {

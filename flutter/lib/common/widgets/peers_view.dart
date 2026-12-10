@@ -17,6 +17,7 @@ import '../../common.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
 import 'peer_card.dart';
+import '../../models/triviewer_model.dart';
 
 typedef PeerFilter = bool Function(Peer peer);
 typedef PeerCardBuilder = Widget Function(Peer peer);
@@ -426,7 +427,9 @@ abstract class BasePeersView extends StatelessWidget {
   Widget build(BuildContext context) {
     Peers peers;
     switch (peerTabIndex) {
-      case PeerTabIndex.recent:
+      case PeerTabIndex.srv1:
+      case PeerTabIndex.srv2:
+      case PeerTabIndex.pub:
         peers = gFFI.recentPeersModel;
         break;
       case PeerTabIndex.fav:
@@ -450,14 +453,22 @@ abstract class BasePeersView extends StatelessWidget {
   }
 }
 
+/// TriViewer: the recent sessions of one ID server (`tab` is srv1, srv2 or pub),
+/// i.e. the recent peers whose ID ends with that server's suffix.
 class RecentPeersView extends BasePeersView {
   RecentPeersView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      required PeerTabIndex tab,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController})
       : super(
           key: key,
-          peerTabIndex: PeerTabIndex.recent,
+          peerTabIndex: tab,
+          peerFilter: (Peer peer) =>
+              tvSlotOfId(peer.id) == peerTabSlot(tab.index),
           peerCardBuilder: (Peer peer) => RecentPeerCard(
             peer: peer,
+            tab: tab,
             menuPadding: menuPadding,
           ),
         );

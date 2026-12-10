@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
 import '../../models/platform_model.dart';
+import '../../models/triviewer_model.dart';
 
 class PeerTabPage extends StatefulWidget {
   const PeerTabPage({Key? key}) : super(key: key);
@@ -44,8 +45,21 @@ EdgeInsets? _menuPadding() {
 
 class _PeerTabPageState extends State<PeerTabPage>
     with SingleTickerProviderStateMixin {
+  // Order must match PeerTabIndex: srv1, srv2, pub, fav, lan, ab, group.
   final List<_TabEntry> entries = [
     _TabEntry(RecentPeersView(
+      key: const ValueKey('tv-srv1'),
+      tab: PeerTabIndex.srv1,
+      menuPadding: _menuPadding(),
+    )),
+    _TabEntry(RecentPeersView(
+      key: const ValueKey('tv-srv2'),
+      tab: PeerTabIndex.srv2,
+      menuPadding: _menuPadding(),
+    )),
+    _TabEntry(RecentPeersView(
+      key: const ValueKey('tv-pub'),
+      tab: PeerTabIndex.pub,
       menuPadding: _menuPadding(),
     )),
     _TabEntry(FavoritePeersView(
@@ -74,6 +88,50 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   _PeerTabPageState() {
     _loadLocalOptions();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // TriViewer: counts on every tab need both lists, and the dots need the probes.
+    bind.mainLoadRecentPeers();
+    bind.mainLoadFavPeers();
+    TriviewerStatus.start();
+  }
+
+  /// TriViewer: tab label = status dot (server tabs) or star, name, and count.
+  Widget _tvTabLabel(int t, Color color) {
+    final slot = peerTabSlot(t);
+    return AnimatedBuilder(
+        animation: Listenable.merge(
+            [gFFI.recentPeersModel, gFFI.favoritePeersModel]),
+        builder: (context, _) {
+          final count = slot != null
+              ? gFFI.recentPeersModel.peers
+                  .where((p) => tvSlotOfId(p.id) == slot)
+                  .length
+              : gFFI.favoritePeersModel.peers.length;
+          return Row(mainAxisSize: MainAxisSize.min, children: [
+            if (slot != null)
+              TvStatusDot(slot: slot)
+            else
+              Icon(Icons.star, size: 14, color: color),
+            const SizedBox(width: 6),
+            Text('${translate(PeerTabModel.tabNames[t])} ($count)',
+                style: TextStyle(color: color)),
+          ]);
+        });
+  }
+
+  String _tvTabTooltip(int t) {
+    final slot = peerTabSlot(t);
+    if (slot == null) return translate(PeerTabModel.tabNames[t]);
+    final host = tvSlotHost(slot);
+    return [
+      tvSlotLabel(slot),
+      if (host.isNotEmpty) host,
+      TriviewerStatus.text(TriviewerStatus.of(slot)),
+    ].join(' · ');
   }
 
   void _loadLocalOptions() {
@@ -163,15 +221,15 @@ class _PeerTabPageState extends State<PeerTabPage>
               index: counter,
               child: Obx(() => Tooltip(
                     preferBelow: false,
-                    message: model.tabTooltip(t),
+                    message: _tvTabTooltip(t),
                     onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
                     child: InkWell(
                       child: Container(
                         decoration: (hover.value
                             ? (selected ? decoBorder : deco)
                             : (selected ? decoBorder : null)),
-                        child: Icon(model.tabIcon(t), color: color)
-                            .paddingSymmetric(horizontal: 4),
+                        child: _tvTabLabel(t, color)
+                            .paddingSymmetric(horizontal: 6),
                       ).paddingSymmetric(horizontal: 4),
                       onTap: isOptionFixed(kOptionPeerTabIndex)
                           ? null
@@ -394,14 +452,17 @@ class _PeerTabPageState extends State<PeerTabPage>
         onTap: () {
           onSubmit() async {
             final peers = model.selectedPeers;
-            switch (model.currentTab) {
-              case 0:
+            final tab = PeerTabIndex.values[model.currentTab];
+            switch (tab) {
+              case PeerTabIndex.srv1:
+              case PeerTabIndex.srv2:
+              case PeerTabIndex.pub:
                 for (var p in peers) {
                   await bind.mainRemovePeer(id: p.id);
                 }
                 bind.mainLoadRecentPeers();
                 break;
-              case 1:
+              case PeerTabIndex.fav:
                 final favs = (await bind.mainGetFav()).toList();
                 peers.map((p) {
                   favs.remove(p.id);
@@ -409,20 +470,20 @@ class _PeerTabPageState extends State<PeerTabPage>
                 await bind.mainStoreFav(favs: favs);
                 bind.mainLoadFavPeers();
                 break;
-              case 2:
+              case PeerTabIndex.lan:
                 for (var p in peers) {
                   await bind.mainRemoveDiscovered(id: p.id);
                 }
                 bind.mainLoadLanPeers();
                 break;
-              case 3:
+              case PeerTabIndex.ab:
                 await gFFI.abModel.deletePeers(peers.map((p) => p.id).toList());
                 break;
-              default:
+              case PeerTabIndex.group:
                 break;
             }
             gFFI.peerTabModel.setMultiSelectionMode(false);
-            if (model.currentTab != 3) showToast(translate('Successful'));
+            if (tab != PeerTabIndex.ab) showToast(translate('Successful'));
           }
 
           deleteConfirmDialog(onSubmit, translate('Delete'));
@@ -433,8 +494,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   Widget addSelectionToFav() {
     final model = Provider.of<PeerTabModel>(context);
     return Offstage(
-      offstage:
-          model.currentTab != PeerTabIndex.recent.index, // show based on recent
+      offstage: !isServerPeerTab(model.currentTab), // show on server tabs
       child: _hoverAction(
         context: context,
         toolTip: translate('Add to Favorites'),
@@ -586,7 +646,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       ),
       _createPeerViewTypeSwitch(context),
       Offstage(
-        offstage: model.currentTab == PeerTabIndex.recent.index,
+        offstage: isServerPeerTab(model.currentTab),
         child: PeerSortDropdown(),
       ),
       Offstage(
@@ -656,7 +716,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     ];
     final List<Widget> dynamicActions = [
       if (model.currentTabCachedPeers.isNotEmpty) _createMultiSelection(),
-      if (model.currentTab != PeerTabIndex.recent.index) PeerSortDropdown(),
+      if (!isServerPeerTab(model.currentTab)) PeerSortDropdown(),
       if (_showWebConsole(model)) _openWebConsole(),
       if (model.currentTab == PeerTabIndex.ab.index) _toggleTags()
     ];

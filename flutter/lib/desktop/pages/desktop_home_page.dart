@@ -59,12 +59,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    // TriViewer: no "Your Desktop" pane in a viewer; Settings is in the title bar.
+    final isOutgoingOnly = bind.isOutgoingOnly();
     return _buildBlock(
         child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
+        if (!isOutgoingOnly) buildLeftPane(context),
+        if (!isIncomingOnly && !isOutgoingOnly)
+          const VerticalDivider(width: 1),
         if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
       ],
     ));

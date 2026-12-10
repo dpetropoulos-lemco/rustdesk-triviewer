@@ -38,7 +38,13 @@ class IDTextInputFormatter extends TextInputFormatter {
 // plain spaces.
 final _whitespace = RegExp(r'\s');
 
+// TriViewer: stored IDs carry their server as a suffix; never show it.
+final _tvSlotSuffix = RegExp(r'@(srv1|srv2|public)$');
+
+String stripTvSlot(String id) => id.replaceFirst(_tvSlotSuffix, '');
+
 String formatID(String id) {
+  id = stripTvSlot(id);
   String id2 = id.replaceAll(_whitespace, '');
   String suffix = '';
   if (id2.endsWith(r'\r') || id2.endsWith(r'/r')) {
