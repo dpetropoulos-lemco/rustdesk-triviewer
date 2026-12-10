@@ -5,7 +5,8 @@
 - **Phase 1 (pipeline) – done.** Branch `triviewer` (from `master` = 1.5.5 + docs) adds `.github/workflows/triviewer-windows.yml`. First run (id 48378010228) was green in 54 min on a cold vcpkg cache. Artifacts: `triviewer-portable-windows-x86_64` (24 MB, self-extracting exe) and `triviewer-unsigned-windows-x86_64` (33 MB build dir). Later runs should be faster now that the vcpkg binary cache is saved.
 - **Phase 2 (Rust core) – done.** Commit 04befbb, CI run 48405877089 green in 28 min (vcpkg cache hit). See "Phase 2 notes" below. Not yet tested on Windows: the UI is still upstream's, so slots can only be set once Phase 4 adds the Network cards (or by hand in `%APPDATA%\TriViewer\config\TriViewer_local.toml`, section `[options]`).
 - **Phase 3 (main window) – done.** Commit 2467e41, CI run 48497653628 green in 24 min. See "Phase 3 notes". Not yet tested on Windows.
-- **Next: Phase 4** (settings: Network cards for the two slots, theme, languages). The fork's `master` is protected by an active ruleset (no updates/deletions/force pushes).
+- **Phase 4 (settings, theme, languages) – code pushed (commit f241f5e), CI result: PENDING.** See "Phase 4 notes".
+- **Next: Phase 5** (owner tests per SPEC §7; fixes; optional exe rename/icon/About) once the Phase 4 CI run is green. The fork's `master` is protected by an active ruleset (no updates/deletions/force pushes).
 
 ## Starting a new session
 Owner prerequisites (one-time):
@@ -100,6 +101,14 @@ Estimate for Phases 1–5: ~20–40M input tokens (mostly cached re-reads) and ~
 - `desktop_home_page.dart`: no left pane in outgoing-only mode (Settings is the title-bar button).
 - Suffix-free display: `formatID()` strips `@srv1|@srv2|@public` (`stripTvSlot()` in `id_formatter.dart`), and `getDesktopTabLabel()` uses `stripTvSlot`, which covers remote/file/terminal tab labels and window titles. Not yet covered: dialogs and toolbars that print the raw `id` (Phase 5 polish).
 - Not handled: the mobile pages (unused), the tab visibility/reorder menu (still works over the 4 enabled tabs).
+
+## Phase 4 notes (what was built)
+- Settings tabs: Safety, Account and Printer were already filtered out by the Phase 2 hard/builtin settings, so `SettingsTabKey` was left as is.
+- New `flutter/lib/desktop/widgets/triviewer_server_cards.dart` (`TvServerCards`): Server 1 / Server 2 cards (ID server, Key, status, detail line with "checked N s ago", Test, Apply) and a read-only Public row. Apply validates a non-empty host with `mainTestIfValidServer`, saves `triviewer-srvN-host/key` via `mainSetLocalOption`, then probes. Test probes the **saved** values (the detail line says "Not applied yet." while the fields differ). An empty host clears the slot (→ Not configured). Opening the page probes all slots.
+- `_Network` shows `TvServerCards` in outgoing-only mode instead of the ID/Relay Server tile. Proxy, WebSocket and (non-public default server only) TLS fallback rows stay upstream. The relay/API fields and import/export widgets are simply unreachable now (they lived in the dialog).
+- `_General`: Theme and Language cards removed from the list (their methods remain, unused). Hosting items there were already hidden by upstream in outgoing-only mode.
+- Theme: `MyTheme.getThemeModePreference()` returns `ThemeMode.dark`, so `currentThemeMode()` and every window are dark.
+- Languages: Flutter `supportedLocales` = `[en_US]`. `src/lang.rs` keeps `mod en`, `LANGS = [("en","English")]`, and `translate_locale` always uses `en::T`. The other `src/lang/*.rs` were deleted (`template.rs` and `README.md` kept). Four `lang.rs` tests that iterated other tables were removed. `res/lang.py` (upstream translation tool) is unused.
 
 ## Local checks (sandbox findings, Phase 1)
 - **hbb_common**: `cargo +1.75 check` works when the crate is copied out of the workspace with the root `Cargo.lock` (≈1 min): `cp -r libs/hbb_common $SCRATCH/ && cp Cargo.lock $SCRATCH/hbb_common/ && cd $SCRATCH/hbb_common && cargo +1.75 check`. Inside the workspace `cargo check -p hbb_common` fails because resolving the workspace fetches rust-webm's `libwebm` submodule from `chromium.googlesource.com`, which the sandbox proxy blocks (403). Rewriting that URL to a mirror was refused by the session's permission policy, so don't retry it.
